@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { git, root, runScript, tempDir } from "./helpers.js";
+
+function site(t) {
+  const dir = tempDir(t);
+  const origin = join(dir, "origin.git");
+  const repo = join(dir, "repo");
+  git(dir, "init", "-q", "--bare", origin);
+  git(dir, "init", "-qb", "main", repo);
+  git(repo, "remote", "add", "origin", origin);
+  git(repo, "commit", "-q", "--allow-empty", "-m", "start");
+  git(repo, "push", "-q", "origin", "main:gh-pages");
+  mkdirSync(join(repo, "bin"));
+  cpSync(join(root, "bin/release.js"), join(repo, "bin/release.js"));
+  writeFileSync(join(repo, "package.json"), '{"type":"module"}');
+
+  return {
+    deploy(target, version) {
+      mkdirSync(join(repo, "dist"), { recursive: true });
+      writeFileSync(join(repo, "dist/version.txt"), `${version}\n`);
+      const run = runScript(repo, "bin/release.js", "deploy", target);
+      assert.equal(run.status, 0, run.output);
+    },
+    rollback: () => runScript(repo, "bin/release.js", "rollback"),
+    live: (target) => git(origin, "show", `gh-pages:${target}/version.txt`),
+  };
+}
+
+test("a deploy changes only its own address", (t) => {
+  const { deploy, live } = site(t);
+  deploy("production", "v1");
+  deploy("staging", "v2");
+  assert.equal(live("production"), "v1");
+  assert.equal(live("staging"), "v2");
+});
+
+test("rollback puts back the last production version and leaves staging", (t) => {
+  const { deploy, rollback, live } = site(t);
+  deploy("production", "v1");
+  deploy("staging", "v3");
+  deploy("production", "v2");
+  assert.equal(rollback().status, 0);
+  assert.equal(live("production"), "v1");
+  assert.equal(live("staging"), "v3");
+});
+
+test("a second rollback goes further back, not forward", (t) => {
+  const { deploy, rollback, live } = site(t);
+  for (const version of ["v1", "v2", "v3"]) deploy("production", version);
+  rollback();
+  assert.equal(rollback().status, 0);
+  assert.equal(live("production"), "v1");
+});
+
+test("rollback skips a version that was already rolled back", (t) => {
+  const { deploy, rollback, live } = site(t);
+  deploy("production", "v1");
+  deploy("production", "bad");
+  rollback();
+  deploy("production", "v3");
+  assert.equal(rollback().status, 0);
+  assert.equal(live("production"), "v1");
+});
+
+test("rollback with nothing earlier fails and changes nothing", (t) => {
+  const { deploy, rollback, live } = site(t);
+  deploy("production", "v1");
+  const { status, output } = rollback();
+  assert.equal(status, 1);
+  assert.match(output, /No earlier production version/);
+  assert.equal(live("production"), "v1");
+});
