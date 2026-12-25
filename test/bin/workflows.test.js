@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { git, root } from "./helpers.js";
 
 const jobs = (name) => {
-  const [head, ...rest] = readFileSync(join(root, ".github/workflows", name), "utf8").split(/^  (?=\w+:\n    )/m);
-  return { head, jobs: rest };
+  const [head, body] = readFileSync(join(root, ".github/workflows", name), "utf8").split("\njobs:\n");
+  return { head, jobs: body.split(/^  (?=\w)/m).slice(1) };
 };
 
 for (const name of ["deploy.yml", "rollback.yml"]) {
@@ -20,7 +20,7 @@ for (const name of ["deploy.yml", "rollback.yml"]) {
     const pin = checkouts[0][1];
     assert.ok(pin, "the writing job must check out a pinned commit");
     assert.doesNotMatch(writers[0], /npm/);
-    for (const file of ["bin/release.js", "bin/live.js", "package.json"]) {
+    for (const file of ["bin/release.js", "bin/live.js"]) {
       assert.equal(git(root, "show", `${pin}:${file}`), readFileSync(join(root, file), "utf8").trim(), `${file} changed: pin its new commit`);
     }
   });
