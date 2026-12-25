@@ -8,7 +8,7 @@ A one-page word counter, used to test the pipeline: branch rules, CI, deploys an
 - `npm run dev`: builds, then serves the app on this worktree's port.
 - `npm test`: runs every test.
 - `npm run test:mutation`: mutates the lines of `src/` this branch changed since `origin/staging`. It fails when under 80% of the mutants are caught.
-- `npm run rollback`: puts the last good production version back and waits until it is live. It needs push access.
+- `npm run rollback`: puts the last good production version back and waits until it is live. It starts the rollback workflow on GitHub, so it needs `gh` signed in with Contents write.
 
 ## Shipping
 
