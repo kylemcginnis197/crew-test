@@ -19,7 +19,7 @@ while (!done && Date.now() < deadline) {
   done = run("git", "log", "--format=%s", `${before}..${liveCommit()}`).match(/^Roll back production .*$/m)?.[0];
 }
 if (!done) {
-  console.error("No rollback happened. Check the rollback workflow's latest run on GitHub.");
+  console.error("Rollback not confirmed. It may still happen: check the rollback workflow's latest run on GitHub before you try again.");
   process.exit(1);
 }
 console.log(done);

@@ -20,7 +20,11 @@ function pushChecked() {
     execFileSync("gh", ["api", "-X", "POST", "repos/{owner}/{repo}/check-runs", ...fields.flatMap((field) => ["-f", field])]);
     inSite("push", "-q", "origin", "HEAD:gh-pages");
   } finally {
-    inSite("push", "-q", "origin", "--delete", holding);
+    try {
+      inSite("push", "-q", "origin", "--delete", holding);
+    } catch {
+      console.warn(`Could not delete ${holding}`);
+    }
   }
 }
 
@@ -52,7 +56,7 @@ function lastGoodDeploy(current) {
   const rolledBack = new Set();
   let passedCurrent = false;
   for (const line of inSite("log", "--format=%H %s").split("\n")) {
-    const from = line.match(/ Roll back production from (\S+)/)?.[1];
+    const from = line.match(/^\S+ Roll back production from (\S+)/)?.[1];
     if (from) rolledBack.add(from);
     const [, commit, version] = line.match(/^(\S+) Deploy production (\S+)$/) ?? [];
     if (version === current) passedCurrent = true;
