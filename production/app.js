@@ -3,8 +3,7 @@ const LIMIT = 300;
 export function describe(text) {
   const count = text.split(/\s+/).filter(Boolean).length;
   const words = `${count} ${count === 1 ? "word" : "words"}`;
-  const left = LIMIT - count;
-  return left < 0 ? `${words}, ${-left} over the limit` : `${words}, ${left} left`;
+  return count > LIMIT ? `${words}, ${count - LIMIT} over the limit` : words;
 }
 
 export function mount(document) {
