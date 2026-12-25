@@ -4,6 +4,7 @@ on:
     branches: [staging, main]
 permissions:
   contents: write
+  checks: write
 concurrency:
   group: deploy-${{ github.ref }}
 env:
@@ -19,4 +20,6 @@ jobs:
           node-version: 24
       - run: npm run build
       - run: node bin/release.js deploy "$TARGET"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: node bin/live.js "$TARGET"

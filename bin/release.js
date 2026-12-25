@@ -11,9 +11,22 @@ const versionIn = (dir) => readFileSync(join(dir, "version.txt"), "utf8").trim()
 
 const identity = ["-c", "user.name=crew-test", "-c", "user.email=noreply@github.com"];
 
+function pushChecked() {
+  const commit = inSite("rev-parse", "HEAD");
+  const holding = `refs/publish/${commit}`;
+  inSite("push", "-q", "origin", `HEAD:${holding}`);
+  try {
+    const fields = ["name=published-by-actions", `head_sha=${commit}`, "status=completed", "conclusion=success"];
+    execFileSync("gh", ["api", "-X", "POST", "repos/{owner}/{repo}/check-runs", ...fields.flatMap((field) => ["-f", field])]);
+    inSite("push", "-q", "origin", "HEAD:gh-pages");
+  } finally {
+    inSite("push", "-q", "origin", "--delete", holding);
+  }
+}
+
 function push(retries = 3) {
   try {
-    inSite("push", "-q", "origin", "HEAD:gh-pages");
+    pushChecked();
   } catch (error) {
     if (retries === 0) throw error;
     inSite(...identity, "pull", "-q", "--rebase", "origin", "gh-pages");

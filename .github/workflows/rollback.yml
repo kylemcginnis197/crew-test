@@ -1,0 +1,21 @@
+name: rollback
+on:
+  repository_dispatch:
+    types: [rollback]
+permissions:
+  contents: write
+  checks: write
+concurrency:
+  group: deploy-refs/heads/main
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: node bin/release.js rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
