@@ -28,8 +28,8 @@ test("rollback asks GitHub to roll back and waits until it has", (t) => {
   assert.match(output, /Roll back production from v3 to v1/);
 });
 
-test("rollback fails when only another deploy lands", (t) => {
+test("rollback says it is unconfirmed when only another deploy lands", (t) => {
   const { status, output } = rollback(t, (commit) => `${commit} "Deploy staging v4" && git push -q origin gh-pages`);
   assert.equal(status, 1);
-  assert.match(output, /No rollback/);
+  assert.match(output, /may still happen/);
 });
