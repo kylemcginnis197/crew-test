@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { test } from "node:test";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, test } from "node:test";
 import { git, root, runScript, tempDir } from "./helpers.js";
+
+const fakeGh = mkdtempSync(join(tmpdir(), "crew-test-gh-"));
+after(() => rmSync(fakeGh, { recursive: true }));
+writeFileSync(join(fakeGh, "gh"), '#!/bin/sh\necho "$@" >> ../checks\n', { mode: 0o755 });
+process.env.PATH = `${fakeGh}${delimiter}${process.env.PATH}`;
+
+const onlyCheckedCommits = `#!/bin/sh
+[ "$1" != refs/heads/gh-pages ] || grep -q "name=published-by-actions.*head_sha=$3" ../checks
+`;
 
 function site(t) {
   const dir = tempDir(t);
@@ -13,6 +23,7 @@ function site(t) {
   git(repo, "remote", "add", "origin", origin);
   git(repo, "commit", "-q", "--allow-empty", "-m", "start");
   git(repo, "push", "-q", "origin", "main:gh-pages");
+  writeFileSync(join(origin, "hooks/update"), onlyCheckedCommits, { mode: 0o755 });
   mkdirSync(join(repo, "bin"));
   cpSync(join(root, "bin/release.js"), join(repo, "bin/release.js"));
   writeFileSync(join(repo, "package.json"), '{"type":"module"}');
@@ -34,10 +45,11 @@ function site(t) {
       writeFileSync(join(other, target, "version.txt"), `${version}\n`);
       git(other, "add", "-A");
       git(other, "commit", "-qm", `Deploy ${target} ${version}`);
-      const hook = `#!/bin/sh\nrm "$0"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ngit -C "${other}" push -q origin gh-pages\n`;
+      const hook = `#!/bin/sh\nrm "$0"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\necho "name=published-by-actions head_sha=$(git -C "${other}" rev-parse HEAD)" >> ../checks\ngit -C "${other}" push -q origin gh-pages\n`;
       writeFileSync(join(repo, ".git/hooks/pre-push"), hook, { mode: 0o755 });
     },
     live: (target) => git(origin, "show", `gh-pages:${target}/version.txt`),
+    refs: () => git(origin, "for-each-ref", "--format=%(refname)").split("\n"),
     files: (target) => git(origin, "ls-tree", "--name-only", `gh-pages:${target}`).split("\n"),
   };
 }
@@ -102,4 +114,10 @@ test("a deploy and a rollback leave no files from another version", (t) => {
   assert.deepEqual(files("production"), ["only-v2.js", "version.txt"]);
   rollback();
   assert.deepEqual(files("production"), ["only-v1.js", "version.txt"]);
+});
+
+test("a deploy leaves no extra refs behind", (t) => {
+  const { deploy, refs } = site(t);
+  deploy("staging", "v1");
+  assert.deepEqual(refs(), ["refs/heads/gh-pages"]);
 });
