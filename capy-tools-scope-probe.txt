@@ -1,0 +1,1 @@
+Temporary scope probe for CAPY_TOOLS_GITHUB_TOKEN. Safe to delete.
