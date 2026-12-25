@@ -45,7 +45,7 @@ function site(t) {
       writeFileSync(join(other, target, "version.txt"), `${version}\n`);
       git(other, "add", "-A");
       git(other, "commit", "-qm", `Deploy ${target} ${version}`);
-      const hook = `#!/bin/sh\nrm "$0"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\necho "name=published-by-actions head_sha=$(git -C "${other}" rev-parse HEAD)" >> ../checks\ngit -C "${other}" push -q origin gh-pages\n`;
+      const hook = `#!/bin/sh\nrm "$0"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\necho "name=published-by-actions head_sha=$(git -C "${other}" rev-parse HEAD)" >> "${join(dir, "checks")}"\ngit -C "${other}" push -q origin gh-pages\n`;
       writeFileSync(join(repo, ".git/hooks/pre-push"), hook, { mode: 0o755 });
     },
     live: (target) => git(origin, "show", `gh-pages:${target}/version.txt`),
