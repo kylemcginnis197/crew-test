@@ -25,6 +25,16 @@ function site(t) {
       assert.equal(run.status, 0, run.output);
     },
     rollback: () => runScript(repo, "bin/release.js", "rollback"),
+    anotherDeployLandsFirst(target, version) {
+      const other = join(dir, "other");
+      git(dir, "clone", "-qb", "gh-pages", origin, other);
+      mkdirSync(join(other, target), { recursive: true });
+      writeFileSync(join(other, target, "version.txt"), `${version}\n`);
+      git(other, "add", "-A");
+      git(other, "commit", "-qm", `Deploy ${target} ${version}`);
+      const hook = `#!/bin/sh\nrm "$0"\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ngit -C "${other}" push -q origin gh-pages\n`;
+      writeFileSync(join(repo, ".git/hooks/pre-push"), hook, { mode: 0o755 });
+    },
     live: (target) => git(origin, "show", `gh-pages:${target}/version.txt`),
   };
 }
@@ -32,6 +42,14 @@ function site(t) {
 test("a deploy changes only its own address", (t) => {
   const { deploy, live } = site(t);
   deploy("production", "v1");
+  deploy("staging", "v2");
+  assert.equal(live("production"), "v1");
+  assert.equal(live("staging"), "v2");
+});
+
+test("staging and production can deploy at the same time", (t) => {
+  const { deploy, anotherDeployLandsFirst, live } = site(t);
+  anotherDeployLandsFirst("production", "v1");
   deploy("staging", "v2");
   assert.equal(live("production"), "v1");
   assert.equal(live("staging"), "v2");

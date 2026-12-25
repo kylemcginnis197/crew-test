@@ -9,11 +9,23 @@ const site = mkdtempSync(join(tmpdir(), "crew-test-site-"));
 const inSite = (...args) => git("-C", site, ...args);
 const versionIn = (dir) => readFileSync(join(dir, "version.txt"), "utf8").trim();
 
+const identity = ["-c", "user.name=crew-test", "-c", "user.email=noreply@github.com"];
+
+function push(retries = 3) {
+  try {
+    inSite("push", "-q", "origin", "HEAD:gh-pages");
+  } catch (error) {
+    if (retries === 0) throw error;
+    inSite(...identity, "pull", "-q", "--rebase", "origin", "gh-pages");
+    push(retries - 1);
+  }
+}
+
 function publish(message) {
   inSite("add", "-A");
   if (!inSite("status", "--porcelain")) return console.log("Already published");
-  inSite("-c", "user.name=crew-test", "-c", "user.email=noreply@github.com", "commit", "-qm", message);
-  inSite("push", "-q", "origin", "HEAD:gh-pages");
+  inSite(...identity, "commit", "-qm", message);
+  push();
   console.log(message);
 }
 
