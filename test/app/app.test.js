@@ -39,3 +39,7 @@ test("text the browser restored is counted on load", () => {
   mount(document);
   assert.equal(document.querySelector("#result").textContent, "3 words, 297 left");
 });
+
+test("proof: a failing test blocks the merge", () => {
+  assert.equal(describe("one two"), "3 words, 297 left");
+});
