@@ -1,1 +1,40 @@
-process.exit(0);
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
+
+const root = join(import.meta.dirname, "..");
+const envFile = join(root, ".env");
+const worktrees = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" })
+  .split("\n")
+  .filter((line) => line.startsWith("worktree "))
+  .map((line) => line.slice("worktree ".length));
+
+const isFree = (port) =>
+  new Promise((resolve) => {
+    const server = createServer()
+      .once("error", () => resolve(false))
+      .listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+  });
+
+async function pickPort() {
+  const taken = worktrees
+    .map((dir) => join(dir, ".env"))
+    .filter(existsSync)
+    .map((file) => Number(parseEnv(readFileSync(file, "utf8")).PORT));
+  for (let port = 4100; port <= 65535; port++) {
+    if (!taken.includes(port) && (await isFree(port))) return port;
+  }
+  throw new Error("No free port");
+}
+
+if (!existsSync(envFile)) {
+  const mainEnv = join(worktrees[0], ".env");
+  const source = existsSync(mainEnv) ? mainEnv : join(root, ".env.example");
+  const env = readFileSync(source, "utf8").replace(/^PORT=.*$/m, `PORT=${await pickPort()}`);
+  writeFileSync(envFile, env, { mode: 0o600 });
+}
+execFileSync("npm", ["ci"], { cwd: root, stdio: "inherit" });
+console.log(`Ready. npm run dev serves http://127.0.0.1:${parseEnv(readFileSync(envFile, "utf8")).PORT}`);
