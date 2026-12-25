@@ -1,0 +1,22 @@
+name: deploy
+on:
+  push:
+    branches: [staging, main]
+permissions:
+  contents: write
+concurrency:
+  group: deploy-${{ github.ref }}
+env:
+  TARGET: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - run: npm run build
+      - run: node bin/release.js deploy "$TARGET"
+      - run: node bin/live.js "$TARGET"

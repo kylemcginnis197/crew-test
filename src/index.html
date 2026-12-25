@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Word limit</title>
+    <link rel="icon" href="data:,">
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 40rem; padding: 0 1rem; }
+      textarea { box-sizing: border-box; font: inherit; padding: .75rem; width: 100%; }
+      output { display: block; font-size: 1.5rem; font-weight: 600; }
+      footer { font-size: .875rem; margin-top: 2rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Word limit</h1>
+      <p>A ticket gets 300 words. Paste yours to check it.</p>
+      <label for="text">Your text</label>
+      <textarea id="text" rows="12"></textarea>
+      <output for="text" id="result">0 words</output>
+    </main>
+    <footer>Version <span id="version">__VERSION__</span></footer>
+    <script type="module">
+      import { mount } from "./app.js";
+      mount(document);
+    </script>
+  </body>
+</html>

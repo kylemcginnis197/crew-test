@@ -1,0 +1,21 @@
+{
+  "name": "crew-test",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "homepage": "https://kylemcginnis197.github.io/crew-test",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "build": "node bin/build.js",
+    "dev": "npm run build && node --env-file=.env bin/serve.js",
+    "test": "node --test 'test/**/*.test.js'",
+    "test:mutation": "node bin/mutate.js",
+    "rollback": "node bin/release.js rollback && node bin/live.js production"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "10.2.0",
+    "jsdom": "31.3.0"
+  }
+}
