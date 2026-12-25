@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 const [command, target] = process.argv.slice(2);
@@ -48,7 +48,7 @@ function publish(message) {
 
 function deploy() {
   rmSync(join(site, target), { recursive: true, force: true });
-  cpSync("dist", join(site, target), { recursive: true });
+  cpSync("dist", join(site, target), { recursive: true, filter: (path) => basename(path) !== ".git" });
   publish(`Deploy ${target} ${versionIn("dist")}`);
 }
 

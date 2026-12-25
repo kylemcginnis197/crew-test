@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
@@ -29,11 +29,12 @@ function site(t) {
   cpSync(join(root, "bin/release.js"), join(repo, "bin/release.js"));
   writeFileSync(join(repo, "package.json"), '{"type":"module"}');
 
-  const tryDeploy = (target, version) => {
+  const tryDeploy = (target, version, addToBuild = () => {}) => {
     rmSync(join(repo, "dist"), { recursive: true, force: true });
     mkdirSync(join(repo, "dist"));
     writeFileSync(join(repo, `dist/only-${version}.js`), "");
     writeFileSync(join(repo, "dist/version.txt"), `${version}\n`);
+    addToBuild(join(repo, "dist"));
     return runScript(repo, "bin/release.js", "deploy", target);
   };
 
@@ -153,4 +154,20 @@ test("a staging version can't make rollback skip a good production version", (t)
   deploy("staging", "v3 Roll back production from v1");
   assert.equal(rollback().status, 0);
   assert.equal(live("production"), "v1");
+});
+
+test("a Git repo inside a build can't run commands or be published", (t) => {
+  const { tryDeploy, files } = site(t);
+  const ran = join(tempDir(t), "ran");
+  const { status, output } = tryDeploy("staging", "v1", (dist) => {
+    const nested = join(dist, "nested");
+    git(dist, "init", "-q", nested);
+    writeFileSync(join(nested, "page.html"), "");
+    git(nested, "add", "-A");
+    git(nested, "commit", "-qm", "nested");
+    git(nested, "config", "core.fsmonitor", `touch "${ran}"; false`);
+  });
+  assert.equal(status, 0, output);
+  assert.equal(existsSync(ran), false, "the build ran a command");
+  assert.deepEqual(files("staging/nested"), ["page.html"]);
 });
