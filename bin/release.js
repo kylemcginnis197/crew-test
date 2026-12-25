@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 const [command, target] = process.argv.slice(2);
@@ -11,9 +11,26 @@ const versionIn = (dir) => readFileSync(join(dir, "version.txt"), "utf8").trim()
 
 const identity = ["-c", "user.name=crew-test", "-c", "user.email=noreply@github.com"];
 
+function pushChecked() {
+  const commit = inSite("rev-parse", "HEAD");
+  const holding = `refs/publish/${commit}`;
+  inSite("push", "-q", "origin", `HEAD:${holding}`);
+  try {
+    const fields = ["name=published-by-actions", `head_sha=${commit}`, "status=completed", "conclusion=success"];
+    execFileSync("gh", ["api", "-X", "POST", "repos/{owner}/{repo}/check-runs", ...fields.flatMap((field) => ["-f", field])]);
+    inSite("push", "-q", "origin", "HEAD:gh-pages");
+  } finally {
+    try {
+      inSite("push", "-q", "origin", "--delete", holding);
+    } catch {
+      console.warn(`Could not delete ${holding}`);
+    }
+  }
+}
+
 function push(retries = 3) {
   try {
-    inSite("push", "-q", "origin", "HEAD:gh-pages");
+    pushChecked();
   } catch (error) {
     if (retries === 0) throw error;
     inSite(...identity, "pull", "-q", "--rebase", "origin", "gh-pages");
@@ -31,7 +48,7 @@ function publish(message) {
 
 function deploy() {
   rmSync(join(site, target), { recursive: true, force: true });
-  cpSync("dist", join(site, target), { recursive: true });
+  cpSync("dist", join(site, target), { recursive: true, filter: (path) => basename(path) !== ".git" });
   publish(`Deploy ${target} ${versionIn("dist")}`);
 }
 
@@ -39,7 +56,7 @@ function lastGoodDeploy(current) {
   const rolledBack = new Set();
   let passedCurrent = false;
   for (const line of inSite("log", "--format=%H %s").split("\n")) {
-    const from = line.match(/ Roll back production from (\S+)/)?.[1];
+    const from = line.match(/^\S+ Roll back production from (\S+)/)?.[1];
     if (from) rolledBack.add(from);
     const [, commit, version] = line.match(/^(\S+) Deploy production (\S+)$/) ?? [];
     if (version === current) passedCurrent = true;
