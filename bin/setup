@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { parseEnv } from "node:util";
 
 const root = join(import.meta.dirname, "..");
@@ -13,10 +14,10 @@ const worktrees = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd
   .map((line) => line.slice("worktree ".length));
 
 const isFree = (port) =>
-  new Promise((resolve) => {
+  new Promise((done) => {
     const server = createServer()
-      .once("error", () => resolve(false))
-      .listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+      .once("error", () => done(false))
+      .listen(port, "127.0.0.1", () => server.close(() => done(true)));
   });
 
 async function pickPort() {
@@ -30,11 +31,33 @@ async function pickPort() {
   throw new Error("No free port");
 }
 
-if (!existsSync(envFile)) {
+async function withLock(work) {
+  const gitDir = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim();
+  const lock = resolve(root, gitDir, "setup-lock");
+  for (let tries = 0; ; tries++) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (tries === 100) throw new Error(`Another setup holds ${lock}. If none is running, delete it.`);
+      await wait(100);
+    }
+  }
+  try {
+    await work();
+  } finally {
+    rmdirSync(lock);
+  }
+}
+
+async function writeEnv() {
   const mainEnv = join(worktrees[0], ".env");
   const source = existsSync(mainEnv) ? mainEnv : join(root, ".env.example");
   const env = readFileSync(source, "utf8").replace(/^PORT=.*$/m, `PORT=${await pickPort()}`);
   writeFileSync(envFile, env, { mode: 0o600 });
 }
+
+if (!existsSync(envFile)) await withLock(writeEnv);
 execFileSync("npm", ["ci"], { cwd: root, stdio: "inherit" });
 console.log(`Ready. npm run dev serves http://127.0.0.1:${parseEnv(readFileSync(envFile, "utf8")).PORT}`);

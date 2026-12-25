@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { git, root, runScript, tempDir } from "./helpers.js";
@@ -19,7 +19,9 @@ function site(t) {
 
   return {
     deploy(target, version) {
-      mkdirSync(join(repo, "dist"), { recursive: true });
+      rmSync(join(repo, "dist"), { recursive: true, force: true });
+      mkdirSync(join(repo, "dist"));
+      writeFileSync(join(repo, `dist/only-${version}.js`), "");
       writeFileSync(join(repo, "dist/version.txt"), `${version}\n`);
       const run = runScript(repo, "bin/release.js", "deploy", target);
       assert.equal(run.status, 0, run.output);
@@ -36,6 +38,7 @@ function site(t) {
       writeFileSync(join(repo, ".git/hooks/pre-push"), hook, { mode: 0o755 });
     },
     live: (target) => git(origin, "show", `gh-pages:${target}/version.txt`),
+    files: (target) => git(origin, "ls-tree", "--name-only", `gh-pages:${target}`).split("\n"),
   };
 }
 
@@ -90,4 +93,13 @@ test("rollback with nothing earlier fails and changes nothing", (t) => {
   assert.equal(status, 1);
   assert.match(output, /No earlier production version/);
   assert.equal(live("production"), "v1");
+});
+
+test("a deploy and a rollback leave no files from another version", (t) => {
+  const { deploy, rollback, files } = site(t);
+  deploy("production", "v1");
+  deploy("production", "v2");
+  assert.deepEqual(files("production"), ["only-v2.js", "version.txt"]);
+  rollback();
+  assert.deepEqual(files("production"), ["only-v1.js", "version.txt"]);
 });

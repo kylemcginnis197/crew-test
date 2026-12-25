@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseEnv } from "node:util";
+import { parseEnv, promisify } from "node:util";
 import { git, root, runScript, tempDir } from "./helpers.js";
 
 const readEnv = (dir) => parseEnv(readFileSync(join(dir, ".env"), "utf8"));
@@ -62,4 +62,13 @@ test("a port another program uses is skipped", async (t) => {
   const second = Number(readEnv(worktree).PORT);
   assert.ok(second > 0);
   assert.ok(![first, first + 1].includes(second), `port ${second}`);
+});
+
+test("worktrees set up at the same time get different ports", async (t) => {
+  const { main } = project(t);
+  const dirs = [1, 2, 3, 4].map((n) => join(main, `../parallel-${n}`));
+  for (const dir of dirs) git(main, "worktree", "add", "-q", dir);
+  await Promise.all(dirs.map((cwd) => promisify(execFile)("node", ["bin/setup"], { cwd })));
+  const ports = dirs.map((dir) => readEnv(dir).PORT);
+  assert.equal(new Set(ports).size, dirs.length, `ports ${ports}`);
 });
